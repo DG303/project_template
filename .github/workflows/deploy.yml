@@ -1,0 +1,63 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static export
+        run: npm run build
+
+      - name: Configure AWS credentials
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "arn:aws:iam::291907804730:role/Github-Actions"
+          aws-region: us-east-1
+
+      - name: Sync to S3
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          aws s3 sync out/ s3://aetherops-ai-origin-291907804730/ \
+            --delete \
+            --sse aws:kms \
+            --sse-kms-key-id alias/aetherops-ai-origin-s3-cmk
+
+      - name: Get CloudFront distribution ID from SSM
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          DISTRIBUTION_ID=$(aws ssm get-parameter \
+            --name "/aetherops/prod/cloudfront_distribution_id" \
+            --with-decryption \
+            --query "Parameter.Value" \
+            --output text)
+          echo "CLOUDFRONT_DISTRIBUTION_ID=$DISTRIBUTION_ID" >> $GITHUB_ENV
+
+      - name: Invalidate CloudFront
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id $CLOUDFRONT_DISTRIBUTION_ID \
+            --paths "/*"
