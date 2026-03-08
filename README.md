@@ -1,55 +1,92 @@
-# AI Agentic Project Template
+# AetherOps Website
 
-A starter template for building AI agentic projects using a 3-layer architecture that separates intent, orchestration, and execution for reliability and maintainability.
+Marketing site for [aetherops.ai](https://www.aetherops.ai) — AI-powered operations for modern infrastructure.
 
-## The 3-Layer Architecture
+Built with Next.js static export, deployed to S3 + CloudFront via Terraform.
 
-| Layer | Purpose | Location |
-|-------|---------|----------|
-| **Directive** | What to do — SOPs in natural language | `directives/` |
-| **Orchestration** | Decision making — the AI reads directives, calls tools, handles errors | You (the AI) |
-| **Execution** | Doing the work — deterministic Python scripts | `execution/` |
+## Stack
 
-**Why this works:** LLMs are probabilistic; business logic should be deterministic. By pushing complexity into Python scripts, you avoid error compounding. The AI focuses on routing and decision-making, not low-level execution.
+- **Framework:** Next.js 14 (App Router, static export)
+- **Language:** TypeScript
+- **Styling:** CSS-in-JS via `styled-jsx` (scoped per component)
+- **Testing:** Playwright (navigation, accessibility, visual)
+- **Infrastructure:** S3 origin → CloudFront distribution → Route 53 (see Terraform repo)
 
 ## Project Structure
 
 ```
-├── directives/     # Markdown SOPs — goals, inputs, tools, outputs, edge cases
-├── execution/      # Python scripts — API calls, data processing, file operations
-├── .tmp/           # Intermediate files (gitignored, regenerated as needed)
-├── .env            # Your API keys and secrets (gitignored; create from .env.example)
-├── .env.example    # Template for environment variables
-├── AGENTS.md       # Agent instructions (mirrored across AI environments)
-├── CLAUDE.md       # Same as AGENTS.md
-├── CURSOR.md       # Same as AGENTS.md
-├── GEMINI.md       # Same as AGENTS.md
-└── requirements.txt
+app/
+  layout.tsx        # Root layout, metadata, global CSS import
+  page.tsx          # Single-page composition (Header → Hero → Services → About → Contact → Footer)
+  globals.css       # Design tokens, reset, global typography
+components/
+  Header.tsx        # Sticky nav with mobile hamburger menu
+  Hero.tsx          # Headline, subheadline, CTA buttons
+  Services.tsx      # Automation / Observability / Reliability cards
+  About.tsx         # Trust signals and company positioning
+  Contact.tsx       # Contact CTA with mailto link
+  Footer.tsx        # Footer nav and copyright
+tests/
+  navigation.spec.ts   # Functional tests (links, sections, mobile menu)
+  accessibility.spec.ts
+  visual.spec.ts
+directives/            # SOPs for infrastructure and content delivery
 ```
 
-## Getting Started
+## Local Development
 
-1. **Copy this template** to start a new project.
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
 
-2. **Set up environment variables:**
-   ```bash
-   cp .env.example .env
-   # Edit .env and add your API keys
-   ```
+## Build
 
-3. **Create directives** in `directives/` — write markdown SOPs that define what you want done (goals, inputs, which scripts to use, outputs).
+```bash
+npm run build      # Generates static export to ./out/
+```
 
-4. **Create execution scripts** in `execution/` — write Python scripts for deterministic tasks (API calls, data processing, etc.).
+The `out/` directory is the artifact uploaded to S3.
 
-5. **Use the AI** — open the project in Cursor, Claude, or another AI environment. The agent instructions in `AGENTS.md` (and mirrors) tell the AI how to read directives, call your scripts, and self-correct when things break.
+## Tests
 
-## Key Principles
+Playwright tests run against the local dev server. Start the server first, then run tests in a separate terminal.
 
-- **Check for tools first** — Before writing new code, see if a script already exists in `execution/`.
-- **Self-anneal** — When something breaks, fix it, update the script, test, and update the directive with what you learned.
-- **Directives are living documents** — Update them as you discover API limits, better approaches, or edge cases.
+```bash
+# Terminal 1
+npm run dev
 
-## Deliverables vs Intermediates
+# Terminal 2
+npm test                    # Run all tests (headless)
+npm run test:ui             # Run with Playwright UI
+npm run test:update-snapshots  # Refresh visual snapshots
+```
 
-- **Deliverables** — Cloud-based outputs (Google Sheets, Slides, etc.) that users access directly.
-- **Intermediates** — Temporary files in `.tmp/` used during processing. Never commit; always regenerated.
+Test suites cover:
+
+| Suite | What it checks |
+|---|---|
+| `navigation.spec.ts` | Header logo, nav links, mobile menu, section headings, CTAs, footer |
+| `accessibility.spec.ts` | axe-core audit on each page |
+| `visual.spec.ts` | Pixel-level snapshots |
+
+## Infrastructure
+
+The site deploys as a static export (`next.config.js` sets `output: 'export'`). Infrastructure lives in the Terraform repo at `live-config/envs/prod` and follows the directives in `directives/aetherops_website_delivery.md`.
+
+Architecture:
+
+```
+Browser → CloudFront (www.aetherops.ai) → S3 origin (private)
+         aetherops.ai → redirect → www.aetherops.ai
+```
+
+DNS cutover from Namecheap → Route 53 is a separate deferred step.
+
+## Linting
+
+```bash
+npm run lint
+```
+
+ESLint config extends `eslint-config-next`.

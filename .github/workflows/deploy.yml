@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:  # Run manually from GitHub Actions UI
 
 permissions:
   id-token: write
@@ -31,14 +32,14 @@ jobs:
         run: npm run build
 
       - name: Configure AWS credentials
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: "arn:aws:iam::291907804730:role/Github-Actions"
           aws-region: us-east-1
 
       - name: Sync to S3
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           aws s3 sync out/ s3://aetherops-ai-origin-291907804730/ \
             --delete \
@@ -46,7 +47,7 @@ jobs:
             --sse-kms-key-id alias/aetherops-ai-origin-s3-cmk
 
       - name: Get CloudFront distribution ID from SSM
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           DISTRIBUTION_ID=$(aws ssm get-parameter \
             --name "/aetherops/prod/cloudfront_distribution_id" \
@@ -56,7 +57,7 @@ jobs:
           echo "CLOUDFRONT_DISTRIBUTION_ID=$DISTRIBUTION_ID" >> $GITHUB_ENV
 
       - name: Invalidate CloudFront
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           aws cloudfront create-invalidation \
             --distribution-id $CLOUDFRONT_DISTRIBUTION_ID \
